@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "n8n-pro": {
+      "command": "npx",
+      "args": ["-y", "n8n-pro-mcp@1.0.0"],
+      "env": {
+        "N8N_API_URL": "${N8N_API_URL}",
+        "N8N_API_KEY": "${N8N_API_KEY}"
+      }
+    },
+    "claude-fixer": {
+      "command": "npx",
+      "args": ["-y", "claude-fixer@1.4.1"],
+      "env": {
+        "N8N_API_URL": "${N8N_API_URL}",
+        "N8N_API_KEY": "${N8N_API_KEY}"
+      }
+    }
+  }
+}

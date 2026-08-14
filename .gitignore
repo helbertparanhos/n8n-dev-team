@@ -1,0 +1,10 @@
+.env
+node_modules/
+strat-events.jsonl
+strat-events.jsonl.1
+memory/clients.jsonl
+*.log
+
+# Snapshots de workflow (undo das mutações) — estado local de operação, não código.
+# Podem conter dados de cliente que vieram do n8n; nunca vão para o git.
+.snapshots/

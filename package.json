@@ -1,0 +1,22 @@
+{
+  "name": "n8n-dev-team",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "description": "Time de agentes especializados de desenvolvimento n8n (lead, builder, tester, fixer, analyst, documenter) com allowlist por agente e orquestração via strat-log v1.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "team": "node scripts/run.mjs",
+    "validate:allowlists": "node scripts/validate-allowlists.mjs"
+  },
+  "dependencies": {
+    "claude-fixer": "1.4.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/helbertparanhos/n8n-dev-team.git"
+  }
+}
