@@ -92,4 +92,4 @@ a **allowlist de tools por agente**, imposta em código (`lib/allowlists.mjs` +
 
 - **Fase 1 (atual):** roster + allowlists + orquestrador (subagentes nativos).
 - **Fase 2:** `strat-memory` (MCP fino de memória/runbook).
-- **Fase 3:** serviço Hermes (Agent SDK) carregando estes mesmos `agents/*.md`.
+- **Fase 3:** serviço headless (Agent SDK) carregando estes mesmos `agents/*.md`.

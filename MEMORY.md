@@ -1,8 +1,8 @@
 # Memória do n8n-dev-team — contrato e pluggabilidade
 
 > **Esta NÃO é a memória definitiva.** O MCP de memória/runbook definitivo
-> (`strat-memory`) depende de decisões futuras da frota — ver o
-> `HERMES-LOG-SPEC.md` §4.3, no projeto claude-fixer. O que existe aqui é um **adaptador
+> (`strat-memory`) depende de decisões futuras — ver a spec do strat-log no
+> projeto claude-fixer. O que existe aqui é um **adaptador
 > fino e plugável** (`lib/memory.mjs`) que usa o MESMO store e a MESMA forma de
 > registro que o MCP futuro, para a troca ser quase um find-replace.
 
@@ -17,7 +17,7 @@ máximo plugável, seguimos a mesma regra **agora**:
 - **API local = os nomes das tools do MCP futuro.** `lib/memory.mjs` expõe
   funções que mapeiam 1:1 nas tools planejadas:
 
-  | função local (`lib/memory.mjs`) | tool do MCP futuro (§4.3) |
+  | função local (`lib/memory.mjs`) | tool do MCP futuro |
   |---|---|
   | `logEvent(envelope)` | `log_event` |
   | `queryEvents({source?,kind?,category?,status?,action?,sinceMs?,refs?,limit?})` | `query_events` |
@@ -76,6 +76,6 @@ domínio sempre namespaced por `source`:
 
 ## Anti-objetivos (desta fase)
 
-Sem banco próprio, sem busca vetorial/semântica (fase posterior, §4.3), sem
+Sem banco próprio, sem busca vetorial/semântica (fase posterior), sem
 schema novo. Tudo é evento strat-log v1 no arquivo local — o sink central
-(Supabase, §4.2) e o MCP entram depois **sem** retrabalho de formato.
+e o MCP entram depois **sem** retrabalho de formato.

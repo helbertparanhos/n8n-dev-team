@@ -232,7 +232,7 @@ builder/fixer/analyst, `haiku` para tester/documenter/lead. Override global com
 
 - **Fase 1 (atual):** roster + allowlists + orquestrador.
 - **Fase 2:** `strat-memory` — MCP de memória/runbook compartilhado.
-- **Fase 3:** serviço Hermes (Agent SDK) carregando estes mesmos `agents/*.md`.
+- **Fase 3:** serviço headless (Agent SDK) carregando estes mesmos `agents/*.md`.
 
 ---
 

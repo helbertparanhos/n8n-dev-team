@@ -24,4 +24,4 @@ Armadilhas conhecidas ao criar/editar workflows pela API. Siga-as ao montar nós
   fluxo até ativa (`active:true`), mas o n8n **não registra o webhook de produção**:
   o `POST /webhook/<path>` responde `404 "not registered"` e o fluxo nunca dispara.
   Ex.: `{ "type":"n8n-nodes-base.webhook", "webhookId":"<uuid>", "parameters":{ "path":"...", "httpMethod":"POST" } }`.
-  (Confirmado contra o n8n real da Strat em modo fila: nó sem `webhookId` = webhook morto.)
+  (Confirmado contra uma instância real em modo fila: nó sem `webhookId` = webhook morto.)
