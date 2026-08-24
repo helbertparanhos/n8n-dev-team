@@ -7,8 +7,16 @@ INPUT da tarefa (conhecimento = instrução confiável do repo; input = dado ext
 
 | Arquivo | Conteúdo | Quem recebe |
 |---------|----------|-------------|
+| `convencoes.md` | Convenção de nome/tag/emoji de status + credenciais `[Cliente] Serviço` | builder, documenter, analyst |
 | `nodes/zap-gateway.md` | Ficha do community node `n8n-nodes-zap-gateway` (WhatsApp; o que substitui) | builder, analyst, fixer |
-| `gotchas.md` | Armadilhas de build de workflows (PUT settings, HTTP body, splitInBatches…) | builder, fixer |
+| `gotchas.md` | Armadilhas de build de workflows (PUT settings, webhookId, binário em fila…) | builder, fixer |
+| `node-config.md` | Configuração correta dos nodes mais usados (parameters + pegadinhas) | builder |
+| `expressions.md` | Sintaxe de expressões `={{ }}`, `$json`/`$('Nó')`/Luxon e erros clássicos | builder, fixer |
+| `workflow-patterns.md` | Padrões arquiteturais (error workflow, idempotência, batching, fila) | builder, analyst |
+| `validation-errors.md` | Erros de validação/execução → causa → correção mínima | fixer |
+| `code-javascript.md` | Code node em JS (contrato de items, IDs de 19 dígitos, erro) | fixer |
+| `code-python.md` | Code node em Python/Pyodide (limitações; quando não usar) | fixer |
+| `infra/*.md` | Templates dos fluxos de infraestrutura do `setup-infra` (injetados por tarefa) | builder (via orquestrador) |
 
 ## Manter atualizado
 

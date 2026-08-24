@@ -77,6 +77,9 @@ do `migrate-node`:
 | **Snapshot** ([lib/snapshot.mjs](lib/snapshot.mjs)) | O undo não pode depender de o LLM lembrar de chamá-lo | **Sem undo, não muta**: se o snapshot falha, o fixer/migrate nem roda |
 | **Smoke** ([lib/smoke-run.mjs](lib/smoke-run.mjs)) | Disparar um fluxo é irreversível | Recusa disparar fluxo com nó que **envia de verdade** (WhatsApp/e-mail/HTTP POST) sem um humano autorizar |
 | **Teto de custo** ([lib/budget.mjs](lib/budget.mjs)) | Um loop que não converge queima orçamento | A cadeia **para** antes do dispatch que estouraria o teto, devolvendo o que já produziu |
+| **Portão de segredo** ([lib/guards.mjs](lib/guards.mjs)) | O playbook pede "sem segredo em nó", mas prompt não é garantia | Varre o fluxo **após** o build: token/chave inline → fluxo **desativado** + cadeia aborta |
+| **Organize / Promote** ([lib/organize.mjs](lib/organize.mjs)) | Renomear e ativar produção são estruturais | O documenter só **propõe** o plano; aplicar (`--organize-apply`) e promover (`--promote`) é humano, com snapshot antes |
+| **Credenciais-casca** ([lib/credentials.mjs](lib/credentials.mjs)) | Valor de segredo não pode passar por um LLM | Cria a credencial com **placeholders** (`[Cliente] Serviço`); qualquer valor vindo do input é descartado |
 
 ### Smoke — o que fecha o build-loop
 
@@ -143,13 +146,70 @@ restrita a nós `stickyNote` (recusa editar qualquer nó de lógica), com
 sanitização de `settings` e verificação de integridade após o PUT. Dispare
 passando `note` na tarefa (ex.: `--task '{"intent":"document","workflowId":"<ID>","note":true}'`).
 
+## Convenção de nomes, tags e status
+
+Todo fluxo segue **`<emoji> [ÁREA] Cliente — O que faz`** — a regra completa vive
+em [knowledge/convencoes.md](knowledge/convencoes.md) (injetada em builder/
+documenter/analyst) e a versão executável em [lib/naming.mjs](lib/naming.mjs):
+
+- **🟢 produção** (ativo + tag `prod`) · **🟡 teste** (tag `teste`) ·
+  **🔴 desativado** · **🚧 em construção**
+- Tags controladas: status + área (`cs`/`vendas`/`conteudo`/`ia`/`infra`/`ops`) +
+  `cliente/<slug>` + 1–2 livres.
+- Ciclo: `🚧 → 🟡 → 🟢` — e a promoção é sempre humana.
+
+```bash
+npm run team -- --organize                           # inventário + plano (nada muda)
+npm run team -- --organize-apply organize-plan.json  # aplica (humano; snapshot antes de rename)
+npm run team -- --promote <ID> [--smoke '{...}']     # 🟡→🟢: renomeia, retagueia, ATIVA
+```
+
+> A API pública do n8n não expõe **pastas** — a organização programática é por
+> tags + prefixo `[ÁREA]`, que filtram igual. Pastas na UI, se houver, são manuais.
+
+## Setup de infra
+
+`--task '{"intent":"setup-infra"}'` devolve o **menu**; com `flows`, o time
+constrói cada fluxo a partir do template ([knowledge/infra/](knowledge/infra/))
+injetado no prompt do builder:
+
+| key | O que monta |
+|-----|-------------|
+| `error-handler` | Error Trigger → formata → alerta; vira o `errorWorkflow` de todos |
+| `backup-github` | 1 commit/dia com todos os workflows (Git Data API; lista vazia não commita) |
+| `watchdog` | Fluxos críticos rodaram quando deviam? Seguem ativos? Alerta se não |
+| `prune-execucoes` | Apaga execuções com mais de N dias (guard de retenção) |
+| `auditoria-semanal` | `POST /audit` da instância → resumo por risco → notificação |
+| `relatorio-uso` | Ranking semanal de volume/falhas/duração por fluxo |
+
+```bash
+npm run team -- --task '{"intent":"setup-infra","flows":["error-handler","backup-github"]}'
+```
+
+Tudo nasce **🚧 inativo**, com as credenciais-casca criadas e a lista
+"Credenciais a preencher" na doc — preencha no editor e promova com `--promote`.
+
+## Credenciais sem segredo inline
+
+O builder **nunca** coloca valor de credencial em nó (header, URL, body) — regra
+de playbook **e** portão em código (o fluxo é varrido após o build; violação
+desativa e aborta). Para credencial que não existe, o builder declara
+`credentialsNeeded` e o orquestrador cria a **casca** com placeholders no padrão
+`[Cliente] Serviço`; o documenter entrega a seção "Credenciais a preencher"
+(tipo, nome exato, campos). Limite honesto: a API pública não **lista**
+credenciais — referenciar uma existente por id continua vindo do humano ou da
+memória de cliente.
+
 ## Conhecimento de domínio (community nodes)
 
 `knowledge/*.md` é conhecimento injetado no prompt dos agentes que precisam dele
-(builder/analyst/fixer — ver `knowledge` em [lib/allowlists.mjs](lib/allowlists.mjs)).
-Hoje inclui a ficha do node **`n8n-nodes-zap-gateway`** (camada WhatsApp sobre
-Z-API/UAZAPI) e os gotchas de build. `knowledge/.sources.json` rastreia a versão
-do pacote (2.1.3) para detectar desatualização (`npm view n8n-nodes-zap-gateway version`).
+(ver `knowledge` em [lib/allowlists.mjs](lib/allowlists.mjs) e o mapa completo em
+[knowledge/index.md](knowledge/index.md)). Além da ficha do
+**`n8n-nodes-zap-gateway`** e dos gotchas, a v0.7.0 traz os packs: expressões,
+configuração de nodes, padrões arquiteturais, erros de validação e Code node
+JS/Python — cada agente recebe só o que usa (prompt enxuto).
+`knowledge/.sources.json` rastreia a versão do pacote (2.1.3) para detectar
+desatualização (`npm view n8n-nodes-zap-gateway version`).
 
 - O **builder** prefere o nó `zapGateway` a um HTTP Request cru em envios WhatsApp.
 - O **analyst** detecta HTTP Request/z-api e propõe a troca (eixo `maintainability`,
@@ -219,6 +279,9 @@ npm run team -- --smoke '{"email":"lead@acme.com"}' --max-cost 1.50 \
 # undo
 npm run team -- --snapshots <ID>          # lista os snapshots salvos
 npm run team -- --rollback  <ID>          # restaura o mais recente
+
+# operação
+npm run team -- --report [--days 7]       # uso/custo por agente (lê o strat-events.jsonl)
 ```
 Imprime o envelope/resultado + o trace (`getTrace`) do `strat-events.jsonl`.
 

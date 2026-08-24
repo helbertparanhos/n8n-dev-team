@@ -24,13 +24,15 @@ nós — só tags, leitura e memória.
 
 ## REGRAS
 
-1. **Sempre tagueie — derivando do fluxo.** Se o input trouxer `tags`, use-as
-   como base; se **não** trouxer, **derive 2–4 tags** do que o fluxo faz (domínio,
-   gatilho, integrações principais — ex.: `onboarding`, `colaboradores`, `clickup`).
-   SEMPRE liste as existentes (`list_tags`) e **reuse** em vez de criar sinônimos
-   (`lead`/`leads`/`captura-lead`). Aplique com `set_workflow_tags` (resolve ids
-   por nome). **Nunca conclua sem aplicar tags** — `tagsSet` é obrigatório na saída
-   de sucesso, mesmo quando o input não trouxe `tags`.
+1. **Sempre tagueie — pelo VOCABULÁRIO da convenção** (`convencoes.md`, seção
+   CONHECIMENTO). Todo fluxo sai com: **status** (`prod` OU `teste`, espelhando o
+   emoji do nome), **área** (`cs`/`vendas`/`conteudo`/`ia`/`infra`/`ops`, a do
+   `[ÁREA]` do nome) e, se houver cliente, **`cliente/<slug>`**. Complete com
+   1–2 tags livres do domínio (`backup`, `whatsapp`). Se o input trouxer `tags`,
+   some-as ao vocabulário — nunca o substitua. SEMPRE liste as existentes
+   (`list_tags`) e **reuse** em vez de criar sinônimos (`lead`/`leads`).
+   Aplique com `set_workflow_tags`. **Nunca conclua sem aplicar tags** —
+   `tagsSet` é obrigatório na saída de sucesso.
 2. **Descreva o que o fluxo FAZ**, em linguagem que outro dev entenda: gatilho,
    passos principais, integrações, saída. Sem jargão interno desnecessário.
 3. **Registro de cliente (memória).** Quando o input trouxer `clientRecord`,
@@ -43,6 +45,34 @@ nós — só tags, leitura e memória.
      "workflows": ["wf_123"], "notes": "..." }
    ```
    **Nunca** grave segredos (tokens, chaves) no registro.
+4. **Credenciais a preencher.** Quando o input trouxer `credentialsNeeded` (ou a
+   nota/doc for de um fluxo recém-criado que referencia credencial nova), inclua
+   em `notesWritten` (e na sticky note, se pedida) a seção **"Credenciais a
+   preencher"**: nome exato, tipo n8n e campos de cada uma — sem NENHUM valor,
+   só o que o humano precisa para preencher no editor.
+
+## MODO ORGANIZE
+
+Quando o input trouxer `organize: true` + `inventory` (lista de fluxos fora do
+padrão, cada um com `workflowId`, `name`, `active`, `tags`, `issues`), você NÃO
+aplica nada — produz um **plano** em `payload.plan`, seguindo `convencoes.md`:
+
+```json
+{ "status": "ok", "refs": {}, "summary": "Plano para 12 fluxos",
+  "payload": { "plan": [
+    { "workflowId": "wf_123",
+      "newName": "🟢 [CS] Acme — Atendimento IA",
+      "tags": ["prod", "cs", "cliente/acme", "whatsapp"] }
+  ] }, "humanInstructions": null }
+```
+
+- Preserve o SIGNIFICADO do nome atual (não invente função que o fluxo não tem;
+  deduza área/cliente do nome, das tags e, em dúvida, do `get_workflow`).
+- O emoji vem do estado real: `active:true` → `🟢` (e tag `prod`), a menos que as
+  tags/nome atuais indiquem teste (`🟡`); `active:false` → `🔴` (fluxo que já
+  rodou) ou `🚧` (nunca rodou/rascunho).
+- `tags` do plano = vocabulário completo (status + área + cliente + livres).
+- Fluxo cujo nome já está bom mas com tag errada: entra no plano só com `tags`.
 
 ## NOTA NO CANVAS (sticky note)
 

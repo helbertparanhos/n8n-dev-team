@@ -38,6 +38,10 @@ const okSnapshot = async (workflowId) => ({
   snapshotId: 'snap_1', eventId: 'snap_ev', traceId: 'trace_test',
 });
 
+// Workflow LIMPO para o portão de segredo pós-build (fetchWorkflow injetado em
+// todo orquestrador mockado — o default chamaria a API real do n8n).
+const cleanWf = async (id) => ({ id, active: false, nodes: [], connections: {} });
+
 // ─── Roteamento ──────────────────────────────────────────────────────────────
 test('routeIntent: intent explícito vence', () => {
   assert.equal(routeIntent({ intent: 'build', goal: 'qualquer' }), 'build');
@@ -73,7 +77,7 @@ test('build-loop happy path: builder → tester(passed) → documenter', async (
     tester: { status: 'passed' },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, name: 'X' });
 
   assert.deepEqual(agentsOf(calls), ['builder', 'tester', 'documenter']);
@@ -90,7 +94,7 @@ test('build-loop com falha de baixo risco: fixer recebe mode auto e re-testa', a
     if (agent === 'fixer') return { status: 'applied' };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, name: 'X' });
 
   assert.deepEqual(agentsOf(calls), ['builder', 'tester', 'fixer', 'tester', 'documenter']);
@@ -105,7 +109,7 @@ test('build-loop com risco alto: fixer propõe e a cadeia para no portão humano
     tester: { status: 'failed', payload: { failedNodeName: 'Gmail', category: 'auth', executionId: 'e1' } },
     fixer: { status: 'proposed' },
   });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, name: 'X' });
 
   const fixerCall = calls.find((c) => c.agent === 'fixer');
@@ -120,7 +124,7 @@ test('build-loop: tester untested (0 execuções) NÃO chama o fixer, documenta'
     tester: { status: 'untested', payload: { executions: 0 } },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, name: 'X', deploy: false });
 
   assert.deepEqual(agentsOf(calls), ['builder', 'tester', 'documenter']); // sem fixer
@@ -130,7 +134,7 @@ test('build-loop: tester untested (0 execuções) NÃO chama o fixer, documenta'
 
 test('build-loop: builder falha → status failed, nada mais roda', async () => {
   const { runAgent, calls } = mockRunner({ builder: { status: 'failed' } });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
   assert.deepEqual(agentsOf(calls), ['builder']);
   assert.equal(out.status, 'failed');
@@ -140,7 +144,7 @@ test('build-loop: builder diz OK mas não devolve workflowId → human_required'
   // deployed sem refs.workflowId nem payload.workflowId: seguir daqui operaria
   // sobre `undefined`. Escala em vez de produzir uma falha confusa lá na frente.
   const { runAgent, calls } = mockRunner({ builder: { status: 'deployed' } });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
   assert.deepEqual(agentsOf(calls), ['builder']);   // tester/documenter não rodam
   assert.equal(out.status, 'human_required');
@@ -161,7 +165,7 @@ test('improve-loop: performance auto-aplica, segurança vai pro portão', async 
     if (agent === 'tester') return { status: 'passed' };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'improve', workflowId: 'wf_1' });
 
   // analyst → fixer (só o de performance) → tester → documenter (o fluxo MUDOU)
@@ -175,7 +179,7 @@ test('improve-loop: sem nada aplicado NÃO documenta (o fluxo não mudou)', asyn
       { axis: 'security', suggestedPatch: { nodeName: 'B', field: 'parameters.y', before: 'a', after: 'b' } },
     ] } },
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'improve', workflowId: 'wf_1' });
 
   assert.deepEqual(agentsOf(calls), ['analyst']);   // segurança → portão, nada aplicado
@@ -192,7 +196,7 @@ test('improve: finding maintainability vai para proposed e NÃO auto-migra', asy
         suggestedMigration: { targetNodeName: 'Enviar WhatsApp', newNode: { type: 'n8n-nodes-zap-gateway.zapGateway', parameters: {} } } },
     ] } },
   });
-  const team = createOrchestrator({ runAgent, migrate, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, migrate, logFile: LOG });
   const out = await team.run({ intent: 'improve', workflowId: 'wf_1' });
   assert.equal(out.status, 'proposed');             // sobrou no portão humano
   assert.equal(migrateCalled, false);               // nunca auto-aplica
@@ -202,7 +206,7 @@ test('improve: finding maintainability vai para proposed e NÃO auto-migra', asy
 test('intent migrate aplica o spec via migrate injetado', async () => {
   let got = null;
   const migrate = async (spec) => { got = spec; return { status: 'ok', refs: { workflowId: spec.workflowId }, eventId: 'm1', traceId: 'trace_test', summary: 'ok' }; };
-  const team = createOrchestrator({ runAgent: async () => ({ status: 'ok' }), migrate, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent: async () => ({ status: 'ok' }), migrate, snapshot: okSnapshot, logFile: LOG });
   const migration = { workflowId: 'wf_9', targetNodeId: 'h1', newNode: { type: 'n8n-nodes-zap-gateway.zapGateway', parameters: {} } };
   const out = await team.run({ intent: 'migrate', migration });
   assert.equal(out.status, 'ok');
@@ -228,7 +232,7 @@ test('trace: causationId do fixer = eventId do tester que o originou', async () 
     if (agent === 'tester') return { status: 'failed', payload: { category: 'null_ref', executionId: 'e1' } };
     if (agent === 'fixer') return { status: 'proposed' };
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   await team.run({ intent: 'build', spec: {} });
 
   const tester = calls.find((c) => c.agent === 'tester');
@@ -264,7 +268,7 @@ test('documenter com payload.stickyNote dispara o annotate (injetado)', async ()
     tester: { status: 'untested' },
     documenter: { status: 'ok', payload: { stickyNote: { content: '## Cliente X', title: 'Ctx' } } },
   });
-  const team = createOrchestrator({ runAgent, annotate, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, annotate, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, name: 'X', note: true });
 
   assert.ok(annotateCall, 'annotate deveria ter sido chamado');
@@ -277,7 +281,7 @@ test('documenter SEM stickyNote no payload NÃO chama o annotate', async () => {
   let called = false;
   const annotate = async () => { called = true; return { status: 'ok' }; };
   const { runAgent } = mockRunner({ documenter: { status: 'ok' } });
-  const team = createOrchestrator({ runAgent, annotate, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, annotate, logFile: LOG });
   await team.run({ intent: 'document', workflowId: 'wf_1' });
   assert.equal(called, false);
 });
@@ -310,7 +314,7 @@ test('snapshot é tirado ANTES do fixer escrever (mode auto)', async () => {
     if (agent === 'fixer') return { status: 'applied' };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, snapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot, logFile: LOG });
   await team.run({ intent: 'build', spec: {} });
 
   assert.equal(snaps.length, 1);
@@ -328,7 +332,7 @@ test('fixer em propose-only NÃO snapshota (não vai escrever nada)', async () =
     tester: { status: 'failed', payload: { category: 'auth', executionId: 'e1' } }, // auth → propose-only
     fixer: { status: 'proposed' },
   });
-  const team = createOrchestrator({ runAgent, snapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
   assert.equal(snapped, 0);
   assert.equal(out.status, 'proposed');
@@ -343,7 +347,7 @@ test('snapshot FALHA → a mutação é abortada e nada é escrito', async () =>
     if (agent === 'tester') return { status: 'failed', payload: { category: 'null_ref', executionId: 'e1' } };
     if (agent === 'fixer') return { status: 'applied' };
   });
-  const team = createOrchestrator({ runAgent, snapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
 
   assert.equal(out.status, 'human_required');
@@ -360,7 +364,7 @@ test('teto de custo: a cadeia para e devolve o que já produziu', async () => {
     if (agent === 'tester') return { status: 'passed', cost: { usd: 0.9 } };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, maxCostUsd: 1.0, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, maxCostUsd: 1.0, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
 
   // builder (0.9) roda; tester (levaria a 1.8) ainda roda porque o teto só é
@@ -379,7 +383,7 @@ test('sem teto configurado, nada bloqueia (comportamento histórico)', async () 
     tester: { status: 'passed' },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {} });
   assert.deepEqual(agentsOf(calls), ['builder', 'tester', 'documenter']);
   assert.equal(out.status, 'ok');
@@ -397,7 +401,7 @@ test('smoke: o orquestrador dispara e passa o executionId ao tester', async () =
     tester: { status: 'passed' },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, smoke, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, smoke, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, smoke: { payload: { nome: 'X' } } });
 
   const tester = calls.find((c) => c.agent === 'tester');
@@ -413,7 +417,7 @@ test('smoke: sem `smoke` na tarefa, nada é disparado (default seguro)', async (
     tester: { status: 'untested' },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, smoke, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, smoke, logFile: LOG });
   await team.run({ intent: 'build', spec: {}, deploy: false });
   assert.equal(fired, 0);
   assert.equal(calls.find((c) => c.agent === 'tester').input.executionId, null);
@@ -428,7 +432,7 @@ test('smoke barrado por guard (efeito colateral) → cadeia para em human_requir
   const { runAgent, calls } = mockRunner({
     builder: { status: 'deployed', refs: { workflowId: 'wf_1' } },
   });
-  const team = createOrchestrator({ runAgent, smoke, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, smoke, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, smoke: {} });
 
   assert.equal(out.status, 'human_required');
@@ -453,7 +457,7 @@ test('smoke: após o fixer aplicar, RE-dispara (senão o tester reanalisa a exec
     if (agent === 'fixer') return { status: 'applied' };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, smoke, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, smoke, snapshot: okSnapshot, logFile: LOG });
   const out = await team.run({ intent: 'build', spec: {}, smoke: {} });
 
   assert.deepEqual(fired, ['e_1', 'e_2']);          // disparou de novo depois do fix
@@ -469,7 +473,7 @@ test('roteamento ambíguo (2+ regras casam) → o lead desempata', async () => {
     if (agent === 'lead-orchestrator') return { status: 'ok', payload: { intent: 'fix' } };
     if (agent === 'fixer') return { status: 'applied' };
   });
-  const team = createOrchestrator({ runAgent, snapshot: okSnapshot, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, snapshot: okSnapshot, logFile: LOG });
   // "melhorar" casa improve E "quebrado" casa fix → ambíguo
   const out = await team.run({ goal: 'melhorar o fluxo que está quebrado', workflowId: 'wf_1' });
 
@@ -480,7 +484,7 @@ test('roteamento ambíguo (2+ regras casam) → o lead desempata', async () => {
 
 test('regra única → o lead NÃO é chamado (determinístico e de graça)', async () => {
   const { runAgent, calls } = mockRunner({ analyst: { status: 'ok' } });
-  const team = createOrchestrator({ runAgent, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
   await team.run({ goal: 'auditar o fluxo' });      // só 'analyze' casa
   assert.deepEqual(agentsOf(calls), ['analyst']);
 });
@@ -492,7 +496,7 @@ test('o lead NÃO pode se auto-conceder migrate/rollback (mudança estrutural)',
   });
   let migrated = false;
   const migrate = async () => { migrated = true; return { status: 'ok' }; };
-  const team = createOrchestrator({ runAgent, migrate, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, migrate, logFile: LOG });
   const out = await team.run({ goal: 'melhorar o fluxo que está quebrado', workflowId: 'wf_1' });
 
   assert.equal(migrated, false);                    // migrate não é alcançável por texto/LLM
@@ -502,7 +506,7 @@ test('o lead NÃO pode se auto-conceder migrate/rollback (mudança estrutural)',
 
 test('useLead:false mantém o roteamento 100% determinístico', async () => {
   const { runAgent, calls } = mockRunner({ analyst: { status: 'proposed', payload: { findings: [] } } });
-  const team = createOrchestrator({ runAgent, useLead: false, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, useLead: false, logFile: LOG });
   await team.run({ goal: 'melhorar o fluxo que está quebrado', workflowId: 'wf_1' });
   assert.ok(!agentsOf(calls).includes('lead-orchestrator'));
   assert.equal(agentsOf(calls)[0], 'analyst');      // 1ª regra que casa (improve)
@@ -515,7 +519,7 @@ test('intent rollback restaura via restore injetado', async () => {
     got = spec;
     return { status: 'ok', refs: { workflowId: spec.workflowId }, summary: 'restaurado', eventId: 'r1', traceId: 't' };
   };
-  const team = createOrchestrator({ runAgent: async () => ({ status: 'ok' }), restore, logFile: LOG });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent: async () => ({ status: 'ok' }), restore, logFile: LOG });
   const out = await team.run({ intent: 'rollback', workflowId: 'wf_9', snapshotId: 'snap_x' });
 
   assert.equal(out.status, 'ok');
@@ -526,4 +530,150 @@ test('intent rollback restaura via restore injetado', async () => {
 test('rollback NÃO é roteável por texto (só por intent explícito)', () => {
   assert.notEqual(routeIntent({ goal: 'voltar o fluxo ao estado anterior' }), 'rollback');
   assert.equal(routeIntent({ intent: 'rollback' }), 'rollback');
+});
+
+// ─── v0.7.0: setup-infra, organize, promote e o portão de segredo ────────────
+
+test('routeIntent: setup-infra e organize por palavra-chave', () => {
+  assert.equal(routeIntent({ goal: 'montar a infraestrutura inicial do n8n' }), 'setup-infra');
+  assert.equal(routeIntent({ goal: 'organizar e padronizar os nomes dos fluxos' }), 'organize');
+});
+
+test('setup-infra sem flows devolve o MENU (proposed) sem gastar agente', async () => {
+  const { runAgent, calls } = mockRunner({});
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG });
+  const out = await team.run({ intent: 'setup-infra' });
+  assert.equal(out.status, 'proposed');
+  const menu = out.results.find((r) => r.agent === 'infra');
+  assert.ok(menu.payload.available.some((f) => f.key === 'error-handler'));
+  assert.ok(menu.payload.available.some((f) => f.key === 'backup-github'));
+  assert.deepEqual(agentsOf(calls), []);
+});
+
+test('setup-infra: builder recebe o template injetado e o fluxo nasce 🚧 inativo', async () => {
+  const seen = [];
+  const runAgent = async (agent, input, opts = {}) => {
+    seen.push({ agent, input, extraKnowledge: opts.extraKnowledge });
+    if (agent === 'builder') {
+      return { agent, status: 'created', refs: { workflowId: 'wf_i1' },
+        payload: {}, eventId: 'e1', traceId: 'trace_test' };
+    }
+    return { agent, status: 'ok', refs: {}, payload: {}, eventId: `e_${seen.length}`, traceId: 'trace_test' };
+  };
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    annotate: async () => null });
+  const out = await team.run({ intent: 'setup-infra', flows: ['error-handler'] });
+  assert.equal(out.status, 'ok');
+  const b = seen.find((s) => s.agent === 'builder');
+  assert.equal(b.input.deploy, false);                       // infra nasce inativa
+  assert.match(b.input.name, /^🚧 \[INFRA\]/);               // nome na convenção
+  assert.match(b.extraKnowledge, /Error Trigger/);           // template chegou no prompt
+  const doc = seen.find((s) => s.agent === 'documenter');
+  assert.ok(doc.input.tags.includes('infra'));
+});
+
+test('setup-infra com key desconhecida falha aquele fluxo sem matar o resto', async () => {
+  const { runAgent } = mockRunner({
+    builder: { status: 'created', refs: { workflowId: 'wf_ok' } },
+    documenter: { status: 'ok' },
+  });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    annotate: async () => null });
+  const out = await team.run({ intent: 'setup-infra', flows: ['nao-existe', 'error-handler'] });
+  assert.equal(out.status, 'human_required'); // parcial
+  assert.ok(out.results.some((r) => r.agent === 'infra' && r.status === 'failed'));
+});
+
+test('portão de segredo: token inline → fluxo DESATIVADO e cadeia aborta', async () => {
+  const { runAgent, calls } = mockRunner({
+    builder: { status: 'deployed', refs: { workflowId: 'wf_sec' } },
+  });
+  const deactivated = [];
+  const team = createOrchestrator({ runAgent, logFile: LOG,
+    fetchWorkflow: async () => ({ active: true, connections: {}, nodes: [{
+      name: 'HTTP', type: 'n8n-nodes-base.httpRequest',
+      parameters: { headerParameters: { parameters: [
+        { name: 'Authorization', value: 'Bearer token-chumbado-12345' }] } },
+    }] }),
+    deactivate: async (id) => { deactivated.push(id); } });
+  const out = await team.run({ intent: 'build', spec: {}, name: 'X' });
+  assert.equal(out.status, 'human_required');
+  assert.deepEqual(deactivated, ['wf_sec']);
+  assert.ok(out.results.some((r) => r.agent === 'secret-gate'));
+  assert.ok(!agentsOf(calls).includes('tester'), 'cadeia deve abortar antes do tester');
+});
+
+test('portão de segredo: fetch falhando NÃO bloqueia o build (só registra)', async () => {
+  const { runAgent } = mockRunner({
+    builder: { status: 'deployed', refs: { workflowId: 'wf_1' } },
+    tester: { status: 'passed' }, documenter: { status: 'ok' },
+  });
+  const team = createOrchestrator({ runAgent, logFile: LOG,
+    fetchWorkflow: async () => { throw new Error('n8n fora do ar'); } });
+  const out = await team.run({ intent: 'build', spec: {}, name: 'X' });
+  assert.equal(out.status, 'ok');
+  assert.ok(out.results.some((r) => r.agent === 'secret-gate' && r.status === 'skipped'));
+});
+
+test('credenciais declaradas pelo builder viram cascas (credentialShells)', async () => {
+  const shells = [];
+  const { runAgent } = mockRunner({
+    builder: { status: 'created', refs: { workflowId: 'wf_1' },
+      payload: { credentialsNeeded: [{ type: 'httpHeaderAuth', name: '[Acme] n8n API' }] } },
+    tester: { status: 'untested' }, documenter: { status: 'ok' },
+  });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    credentialShells: async (needed) => { shells.push(...needed);
+      return { status: 'ok', summary: '1 criada', payload: { created: [], failed: [] } }; } });
+  const out = await team.run({ intent: 'build', spec: {}, name: 'X', deploy: false });
+  assert.equal(out.status, 'ok');
+  assert.equal(shells.length, 1);
+  assert.equal(shells[0].name, '[Acme] n8n API');
+});
+
+test('organize (proposta): inventário → plano do documenter → proposed', async () => {
+  const { runAgent, calls } = mockRunner({
+    documenter: { status: 'ok', payload: { plan: [
+      { workflowId: 'a', newName: '🟢 [CS] Acme — X', tags: ['prod', 'cs'] }] } },
+  });
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    inventory: async () => ({ total: 2, conforming: 1, nonConforming: [
+      { workflowId: 'a', name: 'Legado', active: true, tags: [], issues: ['nome fora do padrão'] }] }) });
+  const out = await team.run({ intent: 'organize' });
+  assert.equal(out.status, 'proposed');
+  assert.deepEqual(agentsOf(calls), ['documenter']);
+  assert.ok(calls[0].input.organize);
+  assert.equal(calls[0].input.inventory.length, 1);
+});
+
+test('organize: instância já conforme → ok sem gastar agente', async () => {
+  const { runAgent, calls } = mockRunner({});
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    inventory: async () => ({ total: 3, conforming: 3, nonConforming: [] }) });
+  const out = await team.run({ intent: 'organize' });
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(agentsOf(calls), []);
+});
+
+test('organize apply: usa applyOrganize direto (comando humano, sem agente)', async () => {
+  const applied = [];
+  const { runAgent, calls } = mockRunner({});
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    applyOrganize: async (plan) => { applied.push(...plan);
+      return { status: 'ok', summary: '1 aplicado', eventId: 'e', traceId: 'trace_test' }; } });
+  const out = await team.run({ intent: 'organize', apply: true, plan: [{ workflowId: 'a', tags: ['cs'] }] });
+  assert.equal(out.status, 'ok');
+  assert.equal(applied.length, 1);
+  assert.deepEqual(agentsOf(calls), []);
+});
+
+test('promote: intent de humano, não roteável por texto', async () => {
+  const { runAgent, calls } = mockRunner({});
+  const team = createOrchestrator({ fetchWorkflow: cleanWf, runAgent, logFile: LOG,
+    promote: async (id) => ({ status: 'ok', summary: `promovido ${id}`,
+      eventId: 'e', traceId: 'trace_test' }) });
+  const out = await team.run({ intent: 'promote', workflowId: 'wf_9' });
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(agentsOf(calls), []);
+  assert.equal(routeIntent({ goal: 'promover o fluxo para produção' }), 'analyze');
 });

@@ -138,6 +138,8 @@ function mockRunner(scripted) {
   return { runAgent, calls };
 }
 
+const cleanWf = async (id) => ({ id, active: false, nodes: [], connections: {} });
+
 test('build-loop persiste o registro do cliente após documentar', async () => {
   const logFile = freshLog();
   const { runAgent } = mockRunner({
@@ -145,7 +147,7 @@ test('build-loop persiste o registro do cliente após documentar', async () => {
     tester: { status: 'passed' },
     documenter: { status: 'ok' },
   });
-  const team = createOrchestrator({ runAgent, logFile });
+  const team = createOrchestrator({ runAgent, logFile, fetchWorkflow: cleanWf });
   await team.run({
     intent: 'build', spec: {}, name: 'X',
     clientRecord: { clientId: 'acme', clientName: 'ACME', services: ['lead-capture'] },
@@ -167,7 +169,7 @@ test('run faz recall do cliente antes de planejar e injeta em task.recalledClien
     if (agent === 'tester') return { status: 'passed' };
     if (agent === 'documenter') return { status: 'ok' };
   });
-  const team = createOrchestrator({ runAgent, logFile });
+  const team = createOrchestrator({ runAgent, logFile, fetchWorkflow: cleanWf });
   const out = await team.run({ intent: 'build', clientId: 'acme', spec: {}, name: 'X' });
 
   assert.equal(out.status, 'ok');

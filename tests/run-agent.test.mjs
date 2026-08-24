@@ -6,13 +6,24 @@ import assert from 'node:assert/strict';
 import { buildAgentPrompt, withRetry, isTransientError, backoffMs } from '../lib/run-agent.mjs';
 import { knowledgeFor } from '../lib/allowlists.mjs';
 
-test('knowledgeFor: builder/analyst/fixer têm conhecimento; tester/lead não', () => {
+test('knowledgeFor: builder/analyst/fixer/documenter têm conhecimento; tester/lead não', () => {
   assert.ok(knowledgeFor('builder').includes('nodes/zap-gateway.md'));
+  assert.ok(knowledgeFor('builder').includes('convencoes.md'));   // nome/tag na convenção
   assert.ok(knowledgeFor('analyst').includes('nodes/zap-gateway.md'));
   assert.ok(knowledgeFor('fixer').includes('gotchas.md'));
+  assert.ok(knowledgeFor('fixer').includes('validation-errors.md'));
   assert.deepEqual(knowledgeFor('tester'), []);
   assert.deepEqual(knowledgeFor('lead-orchestrator'), []);
-  assert.deepEqual(knowledgeFor('documenter'), []);
+  // o documenter recebe SÓ a convenção (o vocabulário que ele impõe) — prompt enxuto
+  assert.deepEqual(knowledgeFor('documenter'), ['convencoes.md']);
+});
+
+test('buildAgentPrompt: extraKnowledge (por tarefa) entra na mesma seção confiável', () => {
+  const prompt = buildAgentPrompt('builder', { spec: {} },
+    { knowledge: 'ESTATICO', extraKnowledge: 'TEMPLATE-DE-INFRA' });
+  assert.ok(prompt.includes('ESTATICO'));
+  assert.ok(prompt.includes('TEMPLATE-DE-INFRA'));
+  assert.ok(prompt.indexOf('TEMPLATE-DE-INFRA') < prompt.indexOf('INPUT DA TAREFA'));
 });
 
 test('buildAgentPrompt injeta a seção CONHECIMENTO antes do INPUT', () => {

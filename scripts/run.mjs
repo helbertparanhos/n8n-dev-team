@@ -29,6 +29,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 import { createOrchestrator } from '../lib/orchestrate.mjs';
 import { runAgent } from '../lib/run-agent.mjs';
@@ -64,8 +65,14 @@ const autonomy = flag('autonomy') || process.env.N8N_TEAM_AUTONOMY || 'hybrid';
 const maxCostUsd = flag('max-cost');
 const smokeArg = flag('smoke');           // payload do webhook (JSON) — opcional
 const smokeForce = has('smoke-force');
+const organizeFlag = has('organize') && !flag('organize'); // --organize é sem-valor
+const organizeApplyArg = flag('organize-apply');  // arquivo com o plano (humano)
+const promoteArg = flag('promote');       // workflowId a promover 🟡→🟢 (humano)
+const reportFlag = has('report');         // relatório de uso/custo do time
+const daysArg = flag('days');             // janela do --report (default 7)
 
-const noMode = !agent && !taskArg && !migrateArg && !rollbackArg && !snapshotsArg;
+const noMode = !agent && !taskArg && !migrateArg && !rollbackArg && !snapshotsArg
+  && !organizeFlag && !organizeApplyArg && !promoteArg && !reportFlag;
 if (has('help') || noMode) {
   console.log(`Uso:
   node scripts/run.mjs --task '<json>'                 # tarefa pelo orquestrador
@@ -74,6 +81,10 @@ if (has('help') || noMode) {
   node scripts/run.mjs --migrate '<migrationSpec>'     # troca de nó (humano)
   node scripts/run.mjs --rollback <id> [--snapshot <snapshotId>]   # desfaz (humano)
   node scripts/run.mjs --snapshots <id>                # lista snapshots do workflow
+  node scripts/run.mjs --organize                      # inventário + plano de nomes/tags
+  node scripts/run.mjs --organize-apply <plano.json>   # aplica o plano (humano)
+  node scripts/run.mjs --promote <id> [--smoke '<payload>']  # 🟡→🟢 + ativa (humano)
+  node scripts/run.mjs --report [--days 7]             # uso/custo do time (strat-events)
 
 Flags:
   --autonomy hybrid|auto|human-gate    portão de aprovação (default: hybrid)
@@ -84,7 +95,8 @@ Flags:
                                        verdade (WhatsApp/e-mail/HTTP POST) — IRREVERSÍVEL
 
 Agentes: ${AGENT_NAMES.join(' ')}
-Intents (task.intent): build improve fix test document analyze migrate rollback
+Intents (task.intent): build improve fix test document analyze setup-infra organize
+                       promote migrate rollback
 migrationSpec: { workflowId, targetNodeId|targetNodeName, newNode:{type,parameters,credentials?} }`);
   process.exit(has('help') ? 0 : 1);
 }
@@ -138,6 +150,70 @@ if (snapshotsArg) {
   const team = createOrchestrator({ logFile, maxCostUsd });
   const out = await team.run({ intent: 'migrate', migration });
   reportTask(out, t0);
+} else if (organizeFlag) {
+  // ── organize: inventário + plano de nomes/tags (a aplicação é outro comando) ──
+  console.error('[run] organize: inventariando a instância e propondo o plano …');
+  const team = createOrchestrator({ logFile, maxCostUsd });
+  const out = await team.run({ intent: 'organize' });
+  reportTask(out, t0);
+  const plan = out.results.find((r) => r.agent === 'documenter')?.payload?.plan;
+  if (plan?.length) {
+    const planFile = join(PROJECT_DIR, 'organize-plan.json');
+    writeFileSync(planFile, JSON.stringify(plan, null, 2));
+    console.error(`\n[run] plano salvo em ${planFile} — revise e aplique com:`);
+    console.error('  npm run team -- --organize-apply organize-plan.json');
+  }
+} else if (organizeApplyArg) {
+  // ── aplicação do plano de organização (acionada por humano) ──
+  let plan;
+  try { plan = JSON.parse(readFileSync(join(PROJECT_DIR, organizeApplyArg), 'utf8')); }
+  catch { try { plan = JSON.parse(readFileSync(organizeApplyArg, 'utf8')); }
+  catch (e) { console.error(`[run] não li o plano "${organizeApplyArg}": ${e.message}`); process.exit(1); } }
+  console.error(`[run] aplicando plano de organização (${plan.length} entrada(s)) …`);
+  const team = createOrchestrator({ logFile });
+  const out = await team.run({ intent: 'organize', apply: true, plan });
+  reportTask(out, t0);
+  if (out.status !== 'ok') process.exit(1);
+} else if (promoteArg) {
+  // ── promoção 🟡→🟢 (acionada por humano) ──
+  let smokeTask = {};
+  if (smokeArg) {
+    try { smokeTask = { smoke: { payload: JSON.parse(smokeArg), allowSideEffects: smokeForce } }; }
+    catch (e) { console.error(`[run] --smoke não é JSON válido: ${e.message}`); process.exit(1); }
+  }
+  console.error(`[run] promovendo ${promoteArg} para produção${smokeArg ? ' (com smoke de validação)' : ''} …`);
+  const team = createOrchestrator({ logFile, maxCostUsd });
+  const out = await team.run({ intent: 'promote', workflowId: promoteArg, ...smokeTask });
+  reportTask(out, t0);
+  if (out.status !== 'ok') process.exit(1);
+} else if (reportFlag) {
+  // ── relatório de uso/custo do time (lê o strat-events.jsonl, sem orquestrador) ──
+  const { createMemory } = await import('../lib/memory.mjs');
+  const days = parseInt(daysArg) || 7;
+  const sinceMs = Date.now() - days * 86400000;
+  const mem = createMemory({ logFile });
+  const tasks = mem.queryEvents({ action: 'task.completed', sinceMs, limit: 1000 });
+  const agents = mem.queryEvents({ action: 'agent.completed', sinceMs, limit: 5000 });
+  const byAgent = {};
+  for (const e of agents) {
+    const id = e.actor?.id || 'desconhecido';
+    const a = byAgent[id] ||= { runs: 0, errors: 0, costUsd: 0, ms: 0 };
+    a.runs += 1;
+    if (e.status === 'error' || e.status === 'failed') a.errors += 1;
+    a.costUsd += e.cost?.usd || 0;
+    a.ms += e.durationMs || 0;
+  }
+  const taskCost = tasks.reduce((s, e) => s + (e.cost?.usd || 0), 0);
+  const byStatus = tasks.reduce((m, e) => ((m[e.status] = (m[e.status] || 0) + 1), m), {});
+  console.log(`Relatório do time — últimos ${days} dia(s)\n`);
+  console.log(`Tarefas: ${tasks.length} (${Object.entries(byStatus).map(([s, n]) => `${s}:${n}`).join(' · ') || 'nenhuma'})`);
+  console.log(`Custo somado das tarefas: $${taskCost.toFixed(4)}\n`);
+  console.log('Por agente:');
+  for (const [id, a] of Object.entries(byAgent).sort((x, y) => y[1].costUsd - x[1].costUsd)) {
+    console.log(`  ${id.padEnd(18)} runs=${String(a.runs).padStart(3)}  falhas=${String(a.errors).padStart(2)}`
+      + `  custo=$${a.costUsd.toFixed(4)}  média=${a.runs ? Math.round(a.ms / a.runs / 1000) : 0}s`);
+  }
+  if (!agents.length) console.log('  (sem execuções de agente na janela)');
 } else if (agent) {
   // ── um agente isolado ──
   if (!AGENT_NAMES.includes(agent)) {

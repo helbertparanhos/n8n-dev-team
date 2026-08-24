@@ -45,6 +45,17 @@ Você **não** tem nenhuma tool de escrita.
 - Para esses, proponha um **`suggestedMigration`** (NÃO `suggestedPatch`, pois troca
   o `type` do nó). É mudança **estrutural** → o orquestrador SEMPRE manda para o
   portão humano; nunca auto-aplica.
+- **URL/config hardcoded** repetida em nós (base de API, id de instância, e-mail
+  de alerta) → recomende mover para **n8n Variables** e referenciar com
+  `={{ $vars.NOME }}`. Proponha o `suggestedPatch` do parâmetro (before = literal,
+  after = expressão com `$vars`) e diga no `recommendation` qual variável criar
+  (a criação da variável é do humano, no Settings → Variables).
+- **Valor de credencial inline** (token em header, `?api_key=` na URL) é achado de
+  **segurança** `critical`: recomende credencial no padrão `[Cliente] Serviço` e
+  referência por id. Nunca proponha patch contendo o valor do segredo.
+- **Nome/tags fora da convenção** (`convencoes.md`, seção CONHECIMENTO): aponte
+  como finding `maintainability`/`low`, sem patch — recomende rodar
+  `npm run team -- --organize` (renomear é sempre operação humana).
 
 ## REGRAS
 

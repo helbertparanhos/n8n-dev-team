@@ -25,13 +25,29 @@ a **allowlist de tools por agente**, imposta em código (`lib/allowlists.mjs` +
   O `.env` é carregado no import (`lib/load-env.mjs`) para o `claude -p` herdar
   `N8N_API_*`. Modelo pinado por agente (`modelFor`), override por `AGENT_MODEL`.
 - **Rodar.** `scripts/run.mjs` (`npm run team`) é o entrypoint: tarefa pelo
-  orquestrador (`--task '<json>'`), agente isolado (`--agent <nome> --workflow <id>`)
-  ou troca de nó por humano (`--migrate '<spec>'`).
-- **Conhecimento de domínio.** `knowledge/*.md` (ficha do node `n8n-nodes-zap-gateway`
-  + gotchas) é injetado no prompt de builder/analyst/fixer (`allowlists.knowledge`
-  → `run-agent.loadKnowledge`). `knowledge/.sources.json` rastreia a versão do
-  pacote para refresh. O builder prefere o `zapGateway` em WhatsApp; o analyst
-  detecta HTTP/z-api e propõe a troca (`suggestedMigration`, eixo maintainability).
+  orquestrador (`--task '<json>'`), agente isolado (`--agent <nome> --workflow <id>`),
+  e as operações humanas: `--migrate '<spec>'`, `--rollback <id>`,
+  `--organize` / `--organize-apply <plano.json>`, `--promote <id>`, `--report`.
+- **Conhecimento de domínio.** `knowledge/*.md` é injetado por agente
+  (`allowlists.knowledge` → `run-agent.loadKnowledge`; mapa em `knowledge/index.md`):
+  convenção de nomes/tags, ficha do `zap-gateway`, gotchas, e os packs de
+  expressões/node-config/patterns/validação/Code JS+Python. Templates de infra
+  (`knowledge/infra/*.md`) entram POR TAREFA via `extraKnowledge` do dispatch.
+  O builder prefere o `zapGateway` em WhatsApp; o analyst detecta HTTP/z-api e
+  propõe a troca (`suggestedMigration`, eixo maintainability).
+- **Convenção de nome/tag/status.** `<emoji> [ÁREA] Cliente — O que faz`
+  (🟢 prod · 🟡 teste · 🔴 desativado · 🚧 construção) + tags controladas
+  (status/área/`cliente/<slug>`). Prosa em `knowledge/convencoes.md`; código em
+  `lib/naming.mjs`; conformidade auditada pelo `--organize` (`lib/organize.mjs`),
+  aplicação e promoção 🟡→🟢 **sempre humanas**.
+- **setup-infra.** Intent que monta a infra-base da instância a partir dos
+  templates: error-handler, backup-github, watchdog, prune-execucoes,
+  auditoria-semanal, relatorio-uso (`lib/infra.mjs`). Nasce tudo 🚧 inativo.
+- **Credenciais.** Valor de segredo NUNCA em nó nem em agente: o builder declara
+  `credentialsNeeded`, o orquestrador cria a casca com placeholder
+  (`lib/credentials.mjs`, nome `[Cliente] Serviço`) e o **portão de segredo**
+  (`guards.scanWorkflowForSecrets`) varre o fluxo pós-build — violação desativa
+  o fluxo e aborta a cadeia.
 - **Substituir nó.** `lib/migrate-node.mjs` troca um nó por outro de forma
   determinística e guardada (allowlist origem `httpRequest` → destino `zapGateway`,
   preserva id/name/conexões, valida offline, guards de integridade/active/segredo

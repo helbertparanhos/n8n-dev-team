@@ -1,7 +1,8 @@
 {
   "name": "n8n-dev-team",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Time de agentes especializados de desenvolvimento n8n (lead, builder, tester, fixer, analyst, documenter) com allowlist por agente e orquestração via strat-log v1.",
   "scripts": {
