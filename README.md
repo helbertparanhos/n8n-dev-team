@@ -5,9 +5,9 @@ coisa e eles se comunicam por um orquestrador. Reusa 100% do motor do
 [claude-fixer](https://www.npmjs.com/package/claude-fixer) (edição + `strat-log v1`)
 e as 51 tools do [n8n-pro-mcp](https://www.npmjs.com/package/n8n-pro-mcp).
 
-> Repositório standalone da **Strat Academy** para fins educacionais. Os motores
+> Repositório standalone de [Helbert Paranhos](https://helbertparanhos.com.br) para fins educacionais. Os motores
 > (`claude-fixer` e `n8n-pro-mcp`) vêm do npm — nada aqui depende de infraestrutura
-> interna da Strat: aponte o `.env` para a **sua** instância n8n.
+> interna: aponte o `.env` para a **sua** instância n8n.
 
 ## O time
 
